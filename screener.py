@@ -16,6 +16,7 @@ import re
 import sys
 import urllib.request
 from datetime import date, datetime, timedelta
+from zoneinfo import ZoneInfo
 from html.parser import HTMLParser
 from pathlib import Path
 
@@ -45,6 +46,11 @@ RS_MIN = 80
 WEEKS52_DAYS = 252     # 52주 ≈ 252 거래일
 
 OFFLINE = "--offline" in sys.argv
+KST = ZoneInfo("Asia/Seoul")
+
+
+def today_kst():
+    return datetime.now(KST).date()
 
 
 def log(*a):
@@ -149,7 +155,7 @@ def load_listing(asof):
     else:
         log("FDR 상장 목록 받는 중")
         df = fdr.StockListing("KOSPI")
-        f = DATA / f"kospi_listing_{date.today().isoformat()}.csv"
+        f = DATA / f"kospi_listing_{today_kst().isoformat()}.csv"
         df.to_csv(f, index=False)
     got = date.fromisoformat(f.stem.replace("kospi_listing_", ""))
     return pd.read_csv(f, dtype={"Code": str}), got
@@ -227,7 +233,7 @@ def main():
     meta = {
         "rs_date": rs_date.isoformat(), "rs_url": rs_url,
         "listing_got": listing_got.isoformat(),
-        "built": datetime.now().strftime("%Y-%m-%d %H:%M"),
+        "built": datetime.now(KST).strftime("%Y-%m-%d %H:%M KST"),
         "n_rs": len(rs), "n_listing": len(listing),
         "no_rs": no_rs[["Code", "Name"]].to_dict("records"),
         "failed": failed, "stale": [(x["code"], x["name"], x["close_date"]) for x in stale],
@@ -348,7 +354,7 @@ footer ul {{ padding-left:18px; }}
 </style></head>
 <body><main>
 <h1>코스피 시가총액 상위 {TOP_N} 스크리너</h1>
-<p class="sub">기준일 {d}(금) 종가 · 조건: 52주 최고가 10% 이내 · 20일 평균 위 · RS 80점 이상</p>
+<p class="sub">기준일 {d}({"월화수목금토일"[date.fromisoformat(d).weekday()]}) 종가 · 조건: 52주 최고가 10% 이내 · 20일 평균 위 · RS 80점 이상</p>
 <p class="interp"><b>해석</b>52주 최고가는 최근 252거래일 장중 고가 최고치, 20일 평균은 종가 단순평균(기준일 포함)이고 &lsquo;위&rsquo;는 종가 &gt; 평균, 시총 순위는 우선주를 별도 종목으로 셉니다.</p>
 {body}
 {render_backtest()}
