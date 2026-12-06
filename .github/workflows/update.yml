@@ -1,0 +1,75 @@
+# 매일 데이터 갱신: 달리나음 RS 에 새 코스피 점수가 올라왔으면 주가를 받아 스크리너와 10년 성적표를 다시 만들고 커밋한다.
+# 커밋이 main 에 올라가면 Vercel 이 자동으로 다시 배포한다.
+name: 데이터 갱신
+
+on:
+  schedule:
+    # RS 사이트는 평일 15:45 KST 예정이지만 최대 8시간쯤 늦게 올라오기도 해서 두 번 본다.
+    - cron: "30 9 * * 1-5"    # 18:30 KST (월~금)
+    - cron: "0 16 * * 1-5"    # 다음 날 01:00 KST
+  workflow_dispatch:
+    inputs:
+      force:
+        description: "RS 기준일이 같아도 다시 만들어 커밋"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: update-data
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      TZ: Asia/Seoul
+      TQDM_DISABLE: "1"
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: 패키지 설치
+        run: pip install -r requirements.txt
+
+      # 주가 파일은 저장소에 올리지 않고 Actions 캐시에 둔다 (모자란 날짜만 새로 받음)
+      - name: 주가 캐시 불러오기
+        uses: actions/cache@v4
+        with:
+          path: data/prices
+          key: prices-${{ github.run_id }}
+          restore-keys: prices-
+
+      - name: 이전 기준일
+        id: before
+        run: echo "rs_date=$(python -c "import json;print(json.load(open('data/last_result.json'))['meta']['rs_date'])")" >> "$GITHUB_OUTPUT"
+
+      - name: 스크리너 + 백테스트 다시 만들기
+        shell: bash
+        run: |
+          set -o pipefail
+          python backtest.py 2>&1 | grep -v '^\s*$' | tail -20
+
+      - name: 새 기준일
+        id: after
+        run: echo "rs_date=$(python -c "import json;print(json.load(open('data/last_result.json'))['meta']['rs_date'])")" >> "$GITHUB_OUTPUT"
+
+      - name: 바뀌었으면 커밋하고 올리기
+        if: steps.after.outputs.rs_date != steps.before.outputs.rs_date || inputs.force
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add index.html web data
+          if git diff --cached --quiet; then echo "바뀐 파일 없음"; exit 0; fi
+          git commit -m "데이터 갱신: RS 기준일 ${{ steps.after.outputs.rs_date }}"
+          git push
+
+      - name: 결과
+        run: echo "RS 기준일 ${{ steps.before.outputs.rs_date }} -> ${{ steps.after.outputs.rs_date }}"
