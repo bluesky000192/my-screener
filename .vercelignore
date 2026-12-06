@@ -1,0 +1,5 @@
+# Vercel 에는 결과 화면(index.html)과 계산 결과(web/, data/)만 올린다. 파이썬은 돌지 않는다.
+*.py
+requirements.txt
+.venv
+data/prices

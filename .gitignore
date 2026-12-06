@@ -1,0 +1,17 @@
+# 비밀값·로컬 환경
+.env
+.env.*
+*.pem
+*.key
+.vercel/
+.claude/
+.venv/
+__pycache__/
+*.pyc
+.DS_Store
+
+# 다시 받을 수 있는 원자료 (스크립트가 data/ 에 내려받음)
+data/prices/
+data/kospi_listing_*.csv
+# 달리나음 RS 사이트 표를 통째로 옮긴 사본은 공개 저장소에 다시 올리지 않는다
+data/rs_kospi_*
